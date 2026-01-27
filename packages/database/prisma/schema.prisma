@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  auth0Id       String    @unique
+  name          String?
+  avatar        String?
+  role          UserRole  @default(BUYER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  assetsCreated Asset[]
+  orders        Order[]
+  
+  @@map("users")
+}
+
+model Asset {
+  id              String        @id @default(uuid())
+  title           String
+  description     String        @db.Text
+  price           Decimal       @db.Decimal(10, 2)
+  category        AssetCategory
+  status          AssetStatus   @default(ACTIVE)
+  
+  // File URLs (S3)
+  sourceFileUrl   String        // Private S3 URL
+  previewFileUrl  String        // Public S3 URL
+  thumbnailUrl    String?       // Public S3 URL
+  
+  // Metadata
+  fileSize        Int           // in bytes
+  fileType        String
+  downloads       Int           @default(0)
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  creatorId       String
+  creator         User          @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  orders          Order[]
+
+  @@index([category])
+  @@index([status])
+  @@index([creatorId])
+  @@map("assets")
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  status          OrderStatus   @default(PENDING)
+  totalAmount     Decimal       @db.Decimal(10, 2)
+  
+  // Stripe
+  stripeSessionId String?       @unique
+  stripePaymentId String?       @unique
+  
+  // Download
+  downloadUrl     String?
+  downloadExpiry  DateTime?
+  downloadCount   Int           @default(0)
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetId         String
+  asset           Asset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([assetId])
+  @@index([status])
+  @@map("orders")
+}
+
+// Enums
+enum UserRole {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum AssetCategory {
+  MODEL_3D
+  CODE_SNIPPET
+  NOTION_TEMPLATE
+  OTHER
+}
+
+enum AssetStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_REVIEW
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
